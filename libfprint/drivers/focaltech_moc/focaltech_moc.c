@@ -1852,6 +1852,45 @@ focaltech_moc_list (FpDevice *device)
 }
 
 static void
+focaltech_moc_cancel (FpDevice *device)
+{
+  FpiDeviceFocaltechMoc *self = FPI_DEVICE_FOCALTECH_MOC (device);
+
+  if (self->cmd_transfer)
+    g_cancellable_cancel (fpi_device_get_cancellable (device));
+}
+
+static void
+focaltech_moc_suspend (FpDevice *device)
+{
+  FpiDeviceFocaltechMoc *self = FPI_DEVICE_FOCALTECH_MOC (device);
+
+  if (self->cmd_transfer)
+    g_cancellable_cancel (fpi_device_get_cancellable (device));
+
+  fpi_device_suspend_complete (device, NULL);
+}
+
+static void
+focaltech_moc_resume (FpDevice *device)
+{
+  GError *error = NULL;
+
+  /* USB device gets confused after long s2idle - reset it */
+  g_usb_device_reset (fpi_device_get_usb_device (device), &error);
+  g_clear_error (&error);
+
+  /* Device needs time to settle after reset */
+  g_usleep (20000); /* 20ms */
+
+  /* Re-claim interface after reset (kernel releases it on reset) */
+  usb_claim_interface_probe (device, 1, &error);
+  g_clear_error (&error);
+
+  fpi_device_resume_complete (device, NULL);
+}
+
+static void
 fpi_device_focaltech_moc_init (FpiDeviceFocaltechMoc *self)
 {
   G_DEBUG_HERE ();
@@ -1878,6 +1917,9 @@ fpi_device_focaltech_moc_class_init (FpiDeviceFocaltechMocClass *klass)
   dev_class->identify = focaltech_moc_identify;
   dev_class->delete = focaltech_moc_delete_print;
   dev_class->list = focaltech_moc_list;
+  dev_class->cancel = focaltech_moc_cancel;
+  dev_class->suspend = focaltech_moc_suspend;
+  dev_class->resume = focaltech_moc_resume;
 
   fpi_device_class_auto_initialize_features (dev_class);
 }
